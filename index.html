@@ -155,6 +155,11 @@
             }
         }
 
+        .x.ed {
+            right: auto;
+            left: 6px
+        }
+
         details {
             margin-top: 28px;
             color: #999
@@ -174,7 +179,8 @@
             <option value="movie">Movie</option>
             <option value="show">Show</option>
         </select><input id="y" type="number" min="1880" max="2100" placeholder="Year" aria-label="Year"
-            style="width:100px"><button class="go">Add title</button></form>
+            style="width:100px"><button class="go" id="go">Add title</button><button type="button" id="no"
+            hidden>Cancel</button></form>
     <div class="bar"><input class="grow" id="q" type="search" placeholder="Search your list" aria-label="Search"><button
             data-f="all" class="on">All</button><button data-f="movie">Movies</button><button
             data-f="show">Shows</button><select id="s" aria-label="Sort">
@@ -197,7 +203,8 @@
         const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
         const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { alert('This browser could not save. Download your list to keep it.') } };
         let added = load('wl-added', []), gone = load('wl-gone', []), cache = load('wl-posters', {}), key = load('wl-key', ''), filter = 'all', view = [], shown = 0;
-        const all = () => [...BASE, ...added.slice().sort((a, b) => a.id.localeCompare(b.id))].filter(x => !gone.includes(x.id));
+        let edits = load('wl-edits', {}), editing = null;
+        const all = () => [...BASE, ...added.slice().sort((a, b) => a.id.localeCompare(b.id))].filter(x => !gone.includes(x.id)).map(x => ({ ...x, ...edits[x.id] }));
         const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
         const get = async u => { const r = await fetch(u); if (!r.ok) throw 0; return r.json() };
         async function find(x) {
@@ -236,9 +243,10 @@
         function more() {
             view.slice(shown, shown += 60).forEach(x => {
                 const c = document.createElement('article'); c.className = 'card';
-                c.innerHTML = '<button class="x" aria-label="Remove">×</button><a target="_blank" rel="noopener"><div class="poster"><span></span></div><h2></h2><p></p></a>';
-                const [b, a] = c.children, [d, h, p] = a.children; a.href = link(x); d.item = x; d.firstChild.textContent = h.textContent = x.title;
+                c.innerHTML = '<button class="x" aria-label="Remove">×</button><button class="x ed">Edit</button><a target="_blank" rel="noopener"><div class="poster"><span></span></div><h2></h2><p></p></a>';
+                const [b, ed, a] = c.children, [d, h, p] = a.children; a.href = link(x); d.item = x; d.firstChild.textContent = h.textContent = x.title;
                 p.textContent = (x.type === 'movie' ? 'Movie' : 'Show') + (x.year ? ', ' + x.year : '');
+                ed.onclick = () => { editing = x.id; $('t').value = x.title; $('ty').value = x.type; $('y').value = x.year || ''; $('go').textContent = 'Save changes'; $('no').hidden = false; $('add').scrollIntoView(); $('t').focus() };
                 b.onclick = () => { if (!confirm(`Remove ${x.title}?`)) return; gone.push(x.id); store('wl-gone', gone); render() };
                 $('grid').append(c); io.observe(d)
             })
@@ -256,9 +264,12 @@
         addEventListener('scroll', () => { if (shown < view.length && innerHeight + scrollY > document.body.offsetHeight - 800) more() });
         $('add').onsubmit = e => {
             e.preventDefault(); const title = $('t').value.trim(), type = $('ty').value, year = +$('y').value || null; if (!title) return;
-            if (all().some(x => norm(x.title) === norm(title) && x.type === type && (!year || x.year === year))) return alert('That title is already on your list.');
-            added.push({ id: 'u' + Date.now(), title, type, year }); store('wl-added', added); e.target.reset(); render()
+            if (all().some(x => x.id !== editing && norm(x.title) === norm(title) && x.type === type && (!year || x.year === year))) return alert('That title is already on your list.');
+            if (editing) { edits[editing] = { title, type, year }; store('wl-edits', edits); delete cache[editing]; store('wl-posters', cache); const n = shown; stop(); render(); while (shown < n && shown < view.length) more() }
+            else { added.push({ id: 'u' + Date.now(), title, type, year }); store('wl-added', added); e.target.reset(); render() }
         };
+        function stop() { editing = null; $('add').reset(); $('go').textContent = 'Add title'; $('no').hidden = true }
+        $('no').onclick = stop;
         $('q').oninput = $('s').onchange = render;
         document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('[data-f]').forEach(n => n.classList.toggle('on', n === b)); render() });
         $('key').value = key; $('save').onclick = () => { store('wl-key', $('key').value.trim()); store('wl-posters', {}); location.reload() };

@@ -30,7 +30,7 @@ const $=i=>document.getElementById(i);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{alert('This browser could not save. Download your list to keep it.')}};
 let added=load('wl-added',[]),gone=load('wl-gone',[]),cache=load('wl-posters',{}),key=load('wl-key',''),filter='all',view=[],shown=0;
-const all=()=>[...added,...BASE].filter(x=>!gone.includes(x.id));
+const all=()=>[...BASE,...added.slice().sort((a,b)=>a.id.localeCompare(b.id))].filter(x=>!gone.includes(x.id));
 const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const get=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
 async function find(x){
@@ -71,7 +71,7 @@ new IntersectionObserver(e=>{if(e[0].isIntersecting&&shown<view.length)more()},{
 addEventListener('scroll',()=>{if(shown<view.length&&innerHeight+scrollY>document.body.offsetHeight-800)more()});
 $('add').onsubmit=e=>{e.preventDefault();const title=$('t').value.trim(),type=$('ty').value,year=+$('y').value||null;if(!title)return;
  if(all().some(x=>norm(x.title)===norm(title)&&x.type===type&&(!year||x.year===year)))return alert('That title is already on your list.');
- added.unshift({id:'u'+Date.now(),title,type,year});store('wl-added',added);e.target.reset();render()};
+ added.push({id:'u'+Date.now(),title,type,year});store('wl-added',added);e.target.reset();render()};
 $('q').oninput=$('s').onchange=render;
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('[data-f]').forEach(n=>n.classList.toggle('on',n===b));render()});
 $('key').value=key;$('save').onclick=()=>{store('wl-key',$('key').value.trim());store('wl-posters',{});location.reload()};

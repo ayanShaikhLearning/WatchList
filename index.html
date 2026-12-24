@@ -163,6 +163,26 @@
             left: 6px
         }
 
+        .poster img {
+            transition: filter .2s
+        }
+
+        .card.seen .poster img {
+            filter: blur(3px) brightness(.7)
+        }
+
+        .card.seen:hover .poster img,
+        .card.seen a:focus-visible .poster img {
+            filter: none
+        }
+
+        .w {
+            width: 100%;
+            margin-top: 6px;
+            padding: 5px;
+            font-size: 14px
+        }
+
         details {
             margin-top: 28px;
             color: #999
@@ -207,7 +227,7 @@
         const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
         const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { alert('This browser could not save. Download your list to keep it.') } };
         let added = load('wl-added', []), gone = load('wl-gone', []), cache = load('wl-posters', {}), key = load('wl-key', ''), filter = 'all', view = [], shown = 0;
-        let edits = load('wl-edits', {}), editing = null;
+        let edits = load('wl-edits', {}), editing = null, watched = load('wl-watched', []);
         const all = () => [...BASE, ...added.slice().sort((a, b) => a.id.localeCompare(b.id))].filter(x => !gone.includes(x.id)).map(x => ({ ...x, ...edits[x.id] }));
         const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
         const get = async u => { const r = await fetch(u); if (!r.ok) throw 0; return r.json() };
@@ -247,14 +267,20 @@
         function more() {
             view.slice(shown, shown += 60).forEach(x => {
                 const c = document.createElement('article'); c.className = 'card';
-                c.innerHTML = '<button class="x" aria-label="Remove">×</button><button class="x ed">Edit</button><a target="_blank" rel="noopener"><div class="poster"><span></span></div><h2></h2><p></p></a>';
+                c.innerHTML = '<button class="x" aria-label="Remove">×</button><button class="x ed">Edit</button><a target="_blank" rel="noopener"><div class="poster"><span></span></div><h2></h2><p></p></a><button class="w"></button>';
                 const [b, ed, a] = c.children, [d, h, p] = a.children; a.href = link(x); d.item = x; d.firstChild.textContent = h.textContent = x.title;
                 p.textContent = (x.type === 'movie' ? 'Movie' : 'Show') + (x.year ? ', ' + x.year : '');
                 ed.onclick = () => { editing = x.id; $('t').value = x.title; $('ty').value = x.type; $('y').value = x.year || ''; $('go').textContent = 'Save changes'; $('no').hidden = false; $('add').scrollIntoView(); $('t').focus() };
                 b.onclick = () => { if (!confirm(`Remove ${x.title}?`)) return; gone.push(x.id); store('wl-gone', gone); render() };
                 c.dataset.id = x.id; a.draggable = false;
+                const w = c.querySelector('.w'), mark = () => { const on = watched.includes(x.id); c.classList.toggle('seen', on); w.classList.toggle('on', on); w.textContent = on ? '✓ Watched' : 'Mark as watched'; w.setAttribute('aria-pressed', on) };
+                w.onclick = () => { watched = watched.includes(x.id) ? watched.filter(i => i !== x.id) : [...watched, x.id]; store('wl-watched', watched); mark(); count() }; mark();
                 $('grid').append(c); io.observe(d)
             })
+        }
+        function count() {
+            const a = all(), n = a.filter(x => watched.includes(x.id)).length;
+            $('count').textContent = `${a.filter(x => x.type === 'movie').length} movies and ${a.filter(x => x.type === 'show').length} shows, ${n} watched` + (view.length < a.length ? `, showing ${view.length}` : '')
         }
         function render() {
             const q = norm($('q').value), s = $('s').value, a = all();
@@ -263,7 +289,7 @@
             if (s === 'az') view.sort((a, b) => a.title.localeCompare(b.title));
             if (s === 'new') view.sort((a, b) => (b.year || 0) - (a.year || 0));
             if (s === 'old') view.sort((a, b) => (a.year || 9999) - (b.year || 9999));
-            $('count').textContent = `${a.filter(x => x.type === 'movie').length} movies and ${a.filter(x => x.type === 'show').length} shows` + (view.length < a.length ? `, showing ${view.length}` : '');
+            count();
             queue.length = 0; io.disconnect(); $('grid').textContent = view.length ? '' : 'No titles match. Add it above.'; shown = 0; more()
         }
         new IntersectionObserver(e => { if (e[0].isIntersecting && shown < view.length) more() }, { rootMargin: '600px' }).observe($('end'));
@@ -279,11 +305,11 @@
         $('q').oninput = $('s').onchange = render;
         document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('[data-f]').forEach(n => n.classList.toggle('on', n === b)); render() });
         $('key').value = key; $('save').onclick = () => { store('wl-key', $('key').value.trim()); store('wl-posters', {}); location.reload() };
-        $('exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all().sort(byRank), null, 1)], { type: 'application/json' })); a.download = 'watchlist.json'; a.click() };
+        $('exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all().sort(byRank).map(x => ({ ...x, watched: watched.includes(x.id) })), null, 1)], { type: 'application/json' })); a.download = 'watchlist.json'; a.click() };
         let order = load('wl-order', []);
         function byRank(a, b) { const rank = x => { const i = order.indexOf(x.id); return i < 0 ? 1e9 : i }; return rank(a) - rank(b) }
         if (window.Sortable) new Sortable($('grid'), {
-            draggable: '.card', filter: '.x', preventOnFilter: false, delay: 250, delayOnTouchOnly: true, animation: 150,
+            draggable: '.card', filter: '.x,.w', preventOnFilter: false, delay: 250, delayOnTouchOnly: true, animation: 150,
             onMove: () => $('s').value === 'list',
             onEnd: e => {
                 if ($('s').value !== 'list' || e.oldIndex === e.newIndex) return;
